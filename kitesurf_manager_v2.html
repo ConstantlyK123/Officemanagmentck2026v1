@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Constantly Kiting Manager · v2</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root {
+      --ocean:#0a7ea4;--ocean-l:#e0f4fb;--ocean-d:#065d7a;
+      --sand:#f5f0e8;--wind:#22c55e;--warn:#f59e0b;--danger:#ef4444;
+      --ink:#0f1c2e;--muted:#6b7280;
+    }
+    *{box-sizing:border-box}
+    body{font-family:'DM Sans',sans-serif;background:#f0f4f8;min-height:100vh}
+    h1,h2,h3,.syne{font-family:'Syne',sans-serif}
+    .card{background:white;border-radius:20px;border:1.5px solid #e8edf3;box-shadow:0 1px 4px rgba(0,0,0,.04);padding:24px}
+    .inp{width:100%;border:1.5px solid #e2e8f0;border-radius:12px;padding:10px 14px;font-family:'DM Sans',sans-serif;font-size:14px;outline:none;background:white;transition:border-color .15s}
+    .inp:focus{border-color:var(--ocean);box-shadow:0 0 0 3px rgba(10,126,164,.1)}
+    .lbl{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px;letter-spacing:.04em;text-transform:uppercase}
+    .btn-o{background:var(--ocean);color:white;border-radius:12px;padding:10px 20px;font-weight:600;font-family:'DM Sans',sans-serif;border:none;cursor:pointer;transition:background .15s;font-size:14px}
+    .btn-o:hover{background:var(--ocean-d)}
+    .btn-g{background:white;color:var(--ink);border:1.5px solid #e2e8f0;border-radius:12px;padding:10px 18px;font-weight:600;font-family:'DM Sans',sans-serif;cursor:pointer;transition:all .15s;font-size:13px}
+    .btn-g:hover{background:var(--ocean-l);border-color:var(--ocean)}
+    .tab{background:white;border:1.5px solid #e2e8f0;border-radius:14px;padding:10px 16px;font-weight:700;font-size:13px;cursor:pointer;font-family:'Syne',sans-serif;transition:all .15s;color:var(--ink);white-space:nowrap}
+    .tab:hover{background:var(--ocean-l);border-color:var(--ocean);color:var(--ocean-d)}
+    .tab.on{background:var(--ocean);color:white;border-color:var(--ocean)}
+    .badge{display:inline-block;padding:3px 10px;border-radius:100px;font-size:11px;font-weight:700;letter-spacing:.04em}
+    .b-conf{background:#dcfce7;color:#166534}
+    .b-dep{background:#fef9c3;color:#854d0e}
+    .b-comp{background:#dbeafe;color:#1e40af}
+    .b-canc{background:#fee2e2;color:#991b1b}
+    .b-nos{background:#f3f4f6;color:#4b5563}
+    .b-resc{background:#fce7f3;color:#9d174d}
+    .chip{background:var(--ocean-l);color:var(--ocean-d);border-radius:100px;padding:3px 10px;font-size:11px;font-weight:700;display:inline-block}
+    .wave{height:3px;background:linear-gradient(90deg,var(--ocean),#22d3ee,var(--ocean));border-radius:2px;margin:4px 0 16px}
+    .scroll-nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+    .scroll-nav::-webkit-scrollbar{display:none}
+    @keyframes fi{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    .fi{animation:fi .25s ease}
+    .brow{background:white;border-radius:16px;border:1.5px solid #e8edf3;padding:16px;cursor:pointer;transition:all .15s;text-align:left;width:100%;display:block}
+    .brow:hover,.brow.on{border-color:var(--ocean);background:var(--ocean-l)}
+    .pb-bg{height:6px;border-radius:3px;background:#e8edf3;overflow:hidden}
+    .pb-fill{height:100%;border-radius:3px;background:var(--ocean)}
+    .alert{background:#fff7ed;border:1.5px solid #fed7aa;border-radius:14px;padding:12px 16px;color:#9a3412;display:flex;gap:10px;align-items:flex-start;font-size:13px;font-weight:500}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+    .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+    @media(max-width:768px){.grid2,.grid3,.grid4{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useMemo,useState} = React;
+
+function r(n){return`R${Number(n||0).toLocaleString("en-ZA")}`}
+function getSeason(d){if(!d)return"Not set";const dt=new Date(d),y=dt.getFullYear(),m=dt.getMonth()+1;return m>=3?`${y}/${y+1}`:`${y-1}/${y}`}
+function d2ymd(d){return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+function mName(d){return d.toLocaleString("en-ZA",{month:"long",year:"numeric"})}
+function get3Months(pl,off){const b=new Date(pl||"2026-01-12");b.setDate(1);b.setMonth(b.getMonth()+off);return[0,1,2].map(i=>{const d=new Date(b);d.setMonth(b.getMonth()+i);return d})}
+
+function StatusBadge({s}){
+  const m={"Confirmed":"b-conf","Deposit paid":"b-dep","Completed":"b-comp","Cancelled":"b-canc","No-show":"b-nos","Rescheduled":"b-resc"};
+  return <span className={`badge ${m[s]||"b-nos"}`}>{s||"—"}</span>
+}
+function Inp({label,value,onChange,type="text",placeholder="",style={}}){
+  return <label><span className="lbl">{label}</span><input type={type} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} className="inp" style={style}/></label>
+}
+function Sel({label,value,onChange,options}){
+  return <label><span className="lbl">{label}</span><select value={value} onChange={e=>onChange(e.target.value)} className="inp" style={{cursor:"pointer"}}>{options.map(o=><option key={o}>{o}</option>)}</select></label>
+}
+function Chk({label,checked,onChange}){
+  return <label style={{display:"flex",alignItems:"center",gap:8,fontSize:14,cursor:"pointer"}}><input type="checkbox" checked={checked} onChange={e=>onChange(e.target.checked)} style={{width:16,height:16}}/><span>{label}</span></label>
+}
+function SectionTitle({children}){return <div><div style={{fontFamily:"Syne,sans-serif",fontSize:18,fontWeight:700,color:"var(--ink)",marginBottom:4}}>{children}</div><div className="wave"/></div>}
+function SumLine({label,value,danger=false}){
+  return <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:"1px solid #f1f5f9"}}>
+    <span style={{color:"var(--muted)",fontSize:14}}>{label}</span>
+    <span style={{fontWeight:700,fontSize:15,color:danger?"var(--danger)":"var(--ink)"}}>{value}</span>
+  </div>
+}
+function Mini({label,value,accent=false}){
+  return <div style={{background:accent?"var(--ocean-l)":"#f8fafc",borderRadius:14,padding:"14px 16px",border:`1.5px solid ${accent?"#bae6fd":"#e8edf3"}`}}>
+    <div style={{fontSize:11,fontWeight:700,color:accent?"var(--ocean-d)":"var(--muted)",textTransform:"uppercase",letterSpacing:".04em",marginBottom:4}}>{label}</div>
+    <div style={{fontSize:22,fontWeight:800,color:accent?"var(--ocean-d)":"var(--ink)",fontFamily:"Syne,sans-serif"}}>{value}</div>
+  </div>
+}
+function ProgressBar({value,max}){const p=max>0?Math.min(100,Math.round(value/max*100)):0;return <div className="pb-bg"><div className="pb-fill" style={{width:`${p}%`}}/></div>}
+
+function ClientSearch({clients,allClients,search,setSearch,selected,onChange}){
+  function toggle(id){onChange(selected.includes(id)?selected.filter(x=>x!==id):[...selected,id])}
+  const sel=allClients.filter(c=>selected.includes(c.id));
+  return <div style={{gridColumn:"1/-1",background:"#f8fafc",borderRadius:16,padding:16,border:"1.5px solid #e8edf3"}}>
+    <span className="lbl">Find client(s) *</span>
+    <div style={{position:"relative",marginBottom:10}}>
+      <span style={{position:"absolute",left:12,top:11,color:"#9ca3af"}}>🔍</span>
+      <input value={search} onChange={e=>setSearch(e.target.value)} className="inp" style={{paddingLeft:36}} placeholder="Search name, phone, email, country…"/>
+    </div>
+    {sel.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:10}}>{sel.map(c=><button key={c.id} onClick={()=>toggle(c.id)} className="btn-o" style={{padding:"5px 12px",fontSize:12}}>{c.firstName} {c.lastName} ×</button>)}</div>}
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))",gap:8,maxHeight:200,overflowY:"auto"}}>
+      {clients.map(c=><button key={c.id} onClick={()=>toggle(c.id)} style={{textAlign:"left",padding:10,borderRadius:12,border:"1.5px solid",borderColor:selected.includes(c.id)?"var(--ocean)":"#e2e8f0",background:selected.includes(c.id)?"var(--ocean-l)":"white",cursor:"pointer"}}>
+        <div style={{fontWeight:600,fontSize:13}}>{c.firstName} {c.lastName}</div>
+        <div style={{fontSize:11,color:"var(--muted)",marginTop:2}}>{c.phone} · {c.country}</div>
+        {!c.waiverSigned&&<div style={{fontSize:10,color:"var(--warn)",fontWeight:700,marginTop:2}}>⚠ Waiver missing</div>}
+      </button>)}
+    </div>
+  </div>
+}
+
+const AVAIL=["Available","Unavailable","Sick","Leave","Day off"];
+const SLOTS=["Morning","Afternoon","Extra"];
+
+function App(){
+  const [tab,setTab]=useState("dashboard");
+  const [pd,setPd]=useState("2026-01-12");
+  const [off,setOff]=useState(0);
+  const [selBid,setSelBid]=useState(1);
+  const [selInst,setSelInst]=useState("Ruan");
+  const [cs,setCs]=useState("");
+  const [walkIn,setWalkIn]=useState(false);
+  const [finOk,setFinOk]=useState(false);
+  const [adminOk,setAdminOk]=useState(false);
+  const [repOk,setRepOk]=useState(false);
+  const [fp,setFp]=useState(""); const [ap,setAp]=useState(""); const [rp,setRp]=useState("");
+  const PWD="admin123";
+
+  const [instructors,setInstructors]=useState([
+    {name:"Ruan",phone:"+27 82 111 1111",email:"ruan@example.com",qualification:"IKO Instructor",hourlyRate:250,active:true},
+    {name:"Mike",phone:"+27 82 222 2222",email:"mike@example.com",qualification:"Senior Instructor",hourlyRate:220,active:true},
+    {name:"Sarah",phone:"+27 82 333 3333",email:"sarah@example.com",qualification:"Assistant Instructor",hourlyRate:240,active:true},
+  ]);
+  const [lessonStructs,setLessonStructs]=useState([
+    {id:1,name:"Private 1-day lesson",pricingType:"Fixed package",days:1,hoursPerDay:3,unitPrice:3400,active:true},
+    {id:2,name:"Private 2-day course",pricingType:"Fixed package",days:2,hoursPerDay:3,unitPrice:6300,active:true},
+    {id:3,name:"Private 3-day course",pricingType:"Fixed package",days:3,hoursPerDay:3,unitPrice:9200,active:true},
+    {id:4,name:"Extra hour",pricingType:"Hourly / unit",days:0,hoursPerDay:1,unitPrice:900,active:true},
+    {id:5,name:"Extra day",pricingType:"Hourly / unit",days:1,hoursPerDay:3,unitPrice:3400,active:true},
+    {id:6,name:"Custom charge",pricingType:"Custom",days:0,hoursPerDay:0,unitPrice:0,active:true},
+  ]);
+  const [clients,setClients]=useState([
+    {id:1,firstName:"Anna",lastName:"Meyer",phone:"+27 82 000 0000",email:"anna@example.com",country:"Germany",status:"Booked",experience:"Complete beginner",privacyConsent:true,gender:"Female",marketingSource:"Google",travelReason:"Holiday",wantsNewsletter:true,waiverSigned:true,emergencyContact:"Klaus +49 170 000"},
+    {id:2,firstName:"Ben",lastName:"Smith",phone:"+44 7700 000000",email:"ben@example.com",country:"United Kingdom",status:"Booked",experience:"Can water start",privacyConsent:true,gender:"Male",marketingSource:"Instagram",travelReason:"Kitesurfing trip",wantsNewsletter:false,waiverSigned:false,emergencyContact:""},
+    {id:3,firstName:"Lisa",lastName:"Van Dyk",phone:"+27 83 000 0000",email:"lisa@example.com",country:"South Africa",status:"Booked",experience:"Tried once before",privacyConsent:true,gender:"Female",marketingSource:"Referral",travelReason:"Local resident",wantsNewsletter:true,waiverSigned:true,emergencyContact:"Jan +27 82 555 0000"},
+  ]);
+  const [bookings,setBookings]=useState([
+    {id:1,lineItems:[{id:101,description:"Private 2-day course",quantity:1,unitPrice:6300}],payments:[{id:201,date:"2026-01-05",amount:3150,method:"EFT",notes:"Deposit"}],reference:"CK-2026-0001",bookingSource:"Website",clientIds:[1],lessonType:"Private 2-day course",bookingType:"Private",firstLessonDate:"2026-01-12",slot:"Morning",startTime:"10:00",instructor:"Ruan",status:"Deposit paid",totalPrice:6300,depositPaid:3150,location:"Main Beach Langebaan",bookedHours:3,completedHours:2,instructorPaid:false,paymentDate:"",paymentMethod:"EFT",voucherCode:""},
+    {id:2,lineItems:[{id:102,description:"Private 1-day lesson",quantity:1,unitPrice:3400}],payments:[{id:202,date:"2026-01-06",amount:3400,method:"Card",notes:"Full payment"}],reference:"CK-2026-0002",bookingSource:"Walk-in",clientIds:[2],lessonType:"Private 1-day lesson",bookingType:"Private",firstLessonDate:"2026-01-12",slot:"Afternoon",startTime:"13:30",instructor:"Ruan",status:"Completed",totalPrice:3400,depositPaid:3400,location:"Shark Bay",bookedHours:3,completedHours:3,instructorPaid:false,paymentDate:"",paymentMethod:"Card",voucherCode:""},
+    {id:3,lineItems:[{id:103,description:"Private 3-day course",quantity:1,unitPrice:9200}],payments:[{id:203,date:"2026-01-07",amount:4600,method:"EFT",notes:"Deposit"}],reference:"CK-2026-0003",bookingSource:"WhatsApp",clientIds:[3],lessonType:"Private 3-day course",bookingType:"Private",firstLessonDate:"2026-01-12",slot:"Morning",startTime:"09:00",instructor:"Mike",status:"Deposit paid",totalPrice:9200,depositPaid:4600,location:"Main Beach Langebaan",bookedHours:3,completedHours:1.5,instructorPaid:false,paymentDate:"",paymentMethod:"EFT",voucherCode:""},
+  ]);
+  const [avail,setAvail]=useState([
+    {date:"2026-01-12",instructor:"Ruan",status:"Available"},
+    {date:"2026-01-12",instructor:"Mike",status:"Available"},
+    {date:"2026-01-12",instructor:"Sarah",status:"Day off"},
+    {date:"2026-01-18",instructor:"Ruan",status:"Day off"},
+    {date:"2026-01-22",instructor:"Mike",status:"Sick"},
+    {date:"2026-02-04",instructor:"Sarah",status:"Leave"},
+    {date:"2026-02-15",instructor:"Ruan",status:"Unavailable"},
+  ]);
+  const [vouchers,setVouchers]=useState([
+    {id:1,code:"VOUCHER-001",buyerName:"Emma Brown",value:3400,soldDate:"2026-01-05",redeemed:false,redeemedBookingRef:""},
+    {id:2,code:"VOUCHER-002",buyerName:"Tom Wilson",value:6300,soldDate:"2026-01-08",redeemed:true,redeemedBookingRef:"CK-2026-0002"},
+  ]);
+  const [payHist,setPayHist]=useState([]);
+  const [newInst,setNewInst]=useState(""); const [newInstRate,setNewInstRate]=useState(200);
+  const [newLS,setNewLS]=useState({name:"",pricingType:"Fixed package",days:1,hoursPerDay:3,unitPrice:0});
+  const [vForm,setVForm]=useState({code:"",buyerName:"",value:3400,soldDate:"2026-01-12"});
+
+  const emptyC={firstName:"",lastName:"",phone:"",email:"",country:"",experience:"Complete beginner",privacyConsent:false,marketingConsent:false,marketingSource:"Website",travelReason:"Holiday",wantsNewsletter:false,gender:"Not provided",waiverSigned:false,emergencyContact:""};
+  const [cForm,setCForm]=useState(emptyC);
+  const [bForm,setBForm]=useState({clientIds:[],lessonType:"Private 1-day lesson",bookingType:"Private",firstLessonDate:"",slot:"Morning",startTime:"10:00",instructor:"To be confirmed",location:"Main Beach Langebaan",status:"Confirmed",bookingSource:"Website",depositPaid:0,paymentMethod:"EFT",voucherCode:""});
+
+  function cNames(b){return b.clientIds.map(id=>clients.find(c=>c.id===id)).filter(Boolean).map(c=>`${c.firstName} ${c.lastName}`).join(", ")}
+  function lPrice(n){return Number(lessonStructs.find(l=>l.name===n)?.unitPrice||0)}
+  function lTotal(b){return(b.lineItems||[]).reduce((s,i)=>s+Number(i.quantity||0)*Number(i.unitPrice||0),0)||Number(b.totalPrice||0)}
+  function pTotal(b){return(b.payments||[]).reduce((s,p)=>s+Number(p.amount||0),0)||Number(b.depositPaid||0)}
+  function bal(b){return lTotal(b)-pTotal(b)}
+  function bTurn(b){return b.paymentMethod==="Voucher"?0:lTotal(b)}
+  function getA(name,date){return avail.find(a=>a.instructor===name&&a.date===date)?.status||"Available"}
+  function unavOnDate(d){return avail.filter(a=>a.date===d&&a.status!=="Available")}
+  function bksOnDate(d){return bookings.filter(b=>b.firstLessonDate===d)}
+
+  const selInstObj=instructors.find(i=>i.name===selInst)||instructors[0];
+  const instBks=useMemo(()=>bookings.filter(b=>b.instructor===selInst),[bookings,selInst]);
+  const unpaidBks=instBks.filter(b=>!b.instructorPaid&&Number(b.completedHours||0)>0);
+
+  const bkPrice=bForm.bookingType==="Group"?lPrice(bForm.lessonType)*bForm.clientIds.length:lPrice(bForm.lessonType);
+  const bkDepReq=bkPrice*.5;
+  const bkBal=bkPrice-Number(bForm.depositPaid||0);
+
+  const dash=useMemo(()=>{
+    const outstanding=bookings.reduce((s,b)=>s+Math.max(0,bal(b)),0);
+    const staffOwed=bookings.reduce((s,b)=>{if(b.instructorPaid)return s;const i=instructors.find(x=>x.name===b.instructor);return s+Number(b.completedHours||0)*Number(i?.hourlyRate||0)},0);
+    const tt=bookings.reduce((s,b)=>s+bTurn(b),0)+vouchers.reduce((s,v)=>s+Number(v.value||0),0);
+    return{clients:clients.length,bookings:bookings.length,completedHours:bookings.reduce((s,b)=>s+Number(b.completedHours||0),0),outstanding,staffOwed,tt};
+  },[clients,bookings,instructors,vouchers]);
+
+  function pctBk(items,fn){
+    const c={};items.forEach(i=>{const v=fn(i)||"Not provided";c[v]=(c[v]||0)+1});
+    return Object.entries(c).map(([label,count])=>({label,count,percent:items.length?Math.round(count/items.length*100):0})).sort((a,b)=>b.count-a.count);
+  }
+  const ctryBk=useMemo(()=>pctBk(clients,c=>c.country),[clients]);
+  const crseBk=useMemo(()=>pctBk(bookings,b=>b.lessonType),[bookings]);
+  const srcBk=useMemo(()=>pctBk(bookings,b=>b.bookingSource),[bookings]);
+
+  const cResults=useMemo(()=>{
+    const q=cs.trim().toLowerCase();
+    if(!q)return clients.slice(0,6);
+    return clients.filter(c=>`${c.firstName} ${c.lastName} ${c.phone} ${c.email} ${c.country}`.toLowerCase().includes(q)).slice(0,8);
+  },[clients,cs]);
+
+  const monthlyT=useMemo(()=>{
+    const rows={};
+    bookings.forEach(b=>{const k=b.firstLessonDate?.slice(0,7)||"No date";rows[k]=rows[k]||{month:k,bk:0,vc:0};rows[k].bk+=bTurn(b)});
+    vouchers.forEach(v=>{const k=v.soldDate?.slice(0,7)||"No date";rows[k]=rows[k]||{month:k,bk:0,vc:0};rows[k].vc+=Number(v.value||0)});
+    return Object.values(rows).map(r=>({...r,total:r.bk+r.vc})).sort((a,b)=>a.month.localeCompare(b.month));
+  },[bookings,vouchers]);
+
+  const vStats=useMemo(()=>{
+    const sold=vouchers.reduce((s,v)=>s+Number(v.value||0),0);
+    const red=vouchers.filter(v=>v.redeemed).reduce((s,v)=>s+Number(v.value||0),0);
+    return{sold,redeemed:red,outstanding:sold-red,outC:vouchers.filter(v=>!v.redeemed).length,redC:vouchers.filter(v=>v.redeemed).length};
+  },[vouchers]);
+
+  const instRows=useMemo(()=>instructors.map(inst=>{
+    const ibs=bookings.filter(b=>b.instructor===inst.name);
+    const owed=ibs.filter(b=>!b.instructorPaid).reduce((s,b)=>s+Number(b.completedHours||0)*Number(inst.hourlyRate||0),0);
+    return{instructor:inst.name,bookings:ibs.length,hours:ibs.reduce((s,b)=>s+Number(b.completedHours||0),0),revenue:ibs.reduce((s,b)=>s+bTurn(b),0),owed};
+  }).sort((a,b)=>b.revenue-a.revenue),[bookings,instructors]);
+
+  function saveClient(){
+    if(!cForm.firstName.trim()||!cForm.lastName.trim()){alert("First and last name required.");return}
+    setClients([...clients,{...cForm,id:Date.now(),status:"Booked"}]);setCForm(emptyC);setWalkIn(false);
+  }
+  function saveBooking(){
+    if(!bForm.clientIds.length){alert("Select at least one client.");return}
+    if(!bForm.firstLessonDate){alert("Set a lesson date.");return}
+    if(bForm.bookingType==="Group"&&bForm.clientIds.length!==2){alert("Group bookings require exactly 2 clients.");return}
+    const nb={
+      id:Date.now(),
+      lineItems:[{id:Date.now()+1,description:bForm.lessonType,quantity:1,unitPrice:bkPrice}],
+      payments:Number(bForm.depositPaid||0)>0?[{id:Date.now()+2,date:new Date().toISOString().slice(0,10),amount:Number(bForm.depositPaid||0),method:bForm.paymentMethod,notes:"Initial payment"}]:[],
+      reference:`CK-2026-${String(bookings.length+1).padStart(4,"0")}`,
+      clientIds:bForm.clientIds,lessonType:bForm.lessonType,bookingType:bForm.bookingType,
+      firstLessonDate:bForm.firstLessonDate,slot:bForm.slot,startTime:bForm.startTime,
+      instructor:bForm.instructor,status:bForm.status,bookingSource:bForm.bookingSource||"Website",
+      totalPrice:bkPrice,depositPaid:Number(bForm.depositPaid||0),location:bForm.location,
+      bookedHours:3,completedHours:0,instructorPaid:false,paymentDate:"",paymentMethod:bForm.paymentMethod,voucherCode:bForm.voucherCode,
+    };
+    setBookings([...bookings,nb]);
+    setBForm({...bForm,clientIds:[],firstLessonDate:"",depositPaid:0,voucherCode:""});setCs("");setTab("manage");
+  }
+  function updB(id,field,value){setBookings(bookings.map(b=>b.id===id?{...b,[field]:value}:b))}
+  function addLI(bid,desc,qty,price){
+    setBookings(bookings.map(b=>{
+      if(b.id!==bid)return b;
+      const items=[...(b.lineItems||[]),{id:Date.now(),description:desc,quantity:Number(qty||1),unitPrice:Number(price||0)}];
+      return{...b,lineItems:items,totalPrice:items.reduce((s,i)=>s+Number(i.quantity||0)*Number(i.unitPrice||0),0)};
+    }));
+  }
+  function remLI(bid,iid){
+    setBookings(bookings.map(b=>{
+      if(b.id!==bid)return b;
+      const items=(b.lineItems||[]).filter(i=>i.id!==iid);
+      return{...b,lineItems:items,totalPrice:items.reduce((s,i)=>s+Number(i.quantity||0)*Number(i.unitPrice||0),0)};
+    }));
+  }
+  function addPay(bid,pay){
+    setBookings(bookings.map(b=>{
+      if(b.id!==bid)return b;
+      const pays=[...(b.payments||[]),{id:Date.now(),date:new Date().toISOString().slice(0,10),...pay,amount:Number(pay.amount||0)}];
+      return{...b,payments:pays,depositPaid:pays.reduce((s,p)=>s+Number(p.amount||0),0)};
+    }));
+  }
+  function markPaid(){
+    if(!unpaidBks.length){alert("No unpaid completed lessons.");return}
+    const today=new Date().toISOString().slice(0,10);
+    const amt=unpaidBks.reduce((s,b)=>s+Number(b.completedHours||0)*Number(selInstObj.hourlyRate||0),0);
+    setBookings(bookings.map(b=>unpaidBks.some(x=>x.id===b.id)?{...b,instructorPaid:true,paymentDate:today}:b));
+    setPayHist([...payHist,{id:Date.now(),instructor:selInst,datePaid:today,hrs:unpaidBks.reduce((s,b)=>s+Number(b.completedHours||0),0),amount:amt}]);
+    alert(`${selInst} marked paid. ${r(amt)} recorded.`);
+  }
+  function setAS(name,date,status){
+    const ex=avail.find(a=>a.instructor===name&&a.date===date);
+    setAvail(ex?avail.map(a=>a.instructor===name&&a.date===date?{...a,status}:a):[...avail,{instructor:name,date,status}]);
+  }
+  function addVoucher(){
+    if(!vForm.code.trim()||!vForm.buyerName.trim()){alert("Code and buyer name required.");return}
+    setVouchers([...vouchers,{id:Date.now(),...vForm,redeemed:false,redeemedBookingRef:""}]);
+    setVForm({code:"",buyerName:"",value:3400,soldDate:"2026-01-12"});
+  }
+  function addInstFn(){
+    if(!newInst.trim())return;
+    setInstructors([...instructors,{name:newInst.trim(),phone:"",email:"",qualification:"",hourlyRate:Number(newInstRate||0),active:true}]);
+    setNewInst("");setNewInstRate(200);
+  }
+  function addLS(){
+    if(!newLS.name){alert("Name required.");return}
+    setLessonStructs([...lessonStructs,{...newLS,id:Date.now(),active:true}]);
+    setNewLS({name:"",pricingType:"Fixed package",days:1,hoursPerDay:3,unitPrice:0});
+  }
+
+  function printInv(b){
+    const cn=cNames(b),tot=lTotal(b),paid=pTotal(b),balV=tot-paid;
+    const rows=(b.lineItems||[]).map(i=>`<tr><td>${i.description}</td><td align="right">${i.quantity}</td><td align="right">R${Number(i.unitPrice).toLocaleString("en-ZA")}</td><td align="right">R${(Number(i.quantity)*Number(i.unitPrice)).toLocaleString("en-ZA")}</td></tr>`).join("");
+    const html=`<html><head><title>Invoice ${b.reference}</title><style>body{font-family:'Helvetica Neue',Arial,sans-serif;padding:48px;color:#0f172a;max-width:680px;margin:0 auto}.logo{font-size:28px;font-weight:900;color:#0a7ea4}.hdr{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:20px;border-bottom:3px solid #0a7ea4;margin-bottom:24px}.meta{font-size:14px;margin-bottom:20px}table{width:100%;border-collapse:collapse;margin-top:16px}thead{background:#f0f9ff}th,td{padding:10px 12px;text-align:left;font-size:13px;border-bottom:1px solid #e2e8f0}th{font-weight:700;color:#0a7ea4;font-size:11px;text-transform:uppercase;letter-spacing:.04em}.totals{margin-top:20px;width:260px;margin-left:auto}.tr{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:14px}.big{font-size:18px;font-weight:900;color:${balV<=0?"#166534":"#991b1b"}}.footer{margin-top:40px;font-size:11px;color:#94a3b8;text-align:center;padding-top:16px;border-top:1px solid #e2e8f0}</style></head><body>
+<div class="hdr"><div><div class="logo">🪁 Constantly Kiting</div><div style="font-size:12px;color:#64748b;margin-top:4px">Professional Kitesurfing Instruction</div><div style="font-size:12px;color:#64748b;margin-top:6px">1 St Croix Close · 7357 Langebaan · South Africa<br>+27 (0) 73 071 3878 · info@constantlykiting.com</div></div><div style="text-align:right"><div style="font-size:12px;color:#0a7ea4;font-weight:700;text-transform:uppercase;letter-spacing:.06em">Invoice</div><div style="font-size:26px;font-weight:900;color:#0f172a">${b.reference}</div><div style="font-size:12px;color:#64748b">${new Date().toLocaleDateString("en-ZA")}</div></div></div>
+<div class="meta"><strong>Client:</strong> ${cn}<br><strong>Lesson Date:</strong> ${b.firstLessonDate} · ${b.slot}<br><strong>Instructor:</strong> ${b.instructor}<br><strong>Location:</strong> ${b.location||"Langebaan"}</div>
+<table><thead><tr><th>Description</th><th align="right">Qty</th><th align="right">Unit</th><th align="right">Total</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="totals"><div class="tr"><span>Total</span><strong>R${tot.toLocaleString("en-ZA")}</strong></div><div class="tr"><span>Paid</span><strong style="color:#166534">R${paid.toLocaleString("en-ZA")}</strong></div><div class="tr big"><span>Balance Due</span><span>R${balV.toLocaleString("en-ZA")}</span></div></div>
+<div class="footer">Thank you for choosing Constantly Kiting · www.constantlykiting.com</div></body></html>`;
+    const w=window.open("","_blank");w.document.write(html);w.document.close();w.print();
+  }
+
+  function CalMonth({monthDate}){
+    const yr=monthDate.getFullYear(),mo=monthDate.getMonth();
+    const first=new Date(yr,mo,1),dim=new Date(yr,mo+1,0).getDate();
+    const cells=[];for(let i=0;i<first.getDay();i++)cells.push(null);
+    for(let d=1;d<=dim;d++)cells.push(new Date(yr,mo,d));
+    return <div style={{background:"white",borderRadius:16,border:"1.5px solid #e8edf3",padding:14}}>
+      <div style={{textAlign:"center",fontFamily:"Syne,sans-serif",fontWeight:700,fontSize:14,marginBottom:10,color:"var(--ink)"}}>{mName(monthDate)}</div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:1,marginBottom:4}}>
+        {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d=><div key={d} style={{textAlign:"center",fontSize:10,fontWeight:700,color:"var(--muted)",padding:3}}>{d}</div>)}
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:1}}>
+        {cells.map((date,i)=>{
+          if(!date)return <div key={`e${i}`}/>;
+          const ymd=d2ymd(date);
+          const un=unavOnDate(ymd),bk=bksOnDate(ymd),sel=pd===ymd;
+          return <button key={ymd} onClick={()=>setPd(ymd)}
+            style={{position:"relative",height:30,borderRadius:7,border:"1.5px solid",borderColor:sel?"var(--ocean)":"transparent",background:sel?"var(--ocean)":"transparent",color:sel?"white":"var(--ink)",fontSize:11,fontWeight:sel?700:400,cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}>
+            {date.getDate()}
+            <div style={{position:"absolute",bottom:2,display:"flex",gap:2}}>
+              {un.length>0&&<span style={{width:4,height:4,borderRadius:2,background:"var(--danger)",display:"block"}}/>}
+              {bk.length>0&&<span style={{width:4,height:4,borderRadius:2,background:"var(--warn)",display:"block"}}/>}
+            </div>
+          </button>;
+        })}
+      </div>
+      <div style={{marginTop:6,fontSize:10,color:"var(--muted)"}}>
+        {Array.from(new Set(cells.filter(Boolean).map(d=>d2ymd(d)).flatMap(d=>unavOnDate(d).map(a=>`${a.instructor}: ${a.status}`)))).slice(0,3).map(s=><div key={s}>• {s}</div>)}
+      </div>
+    </div>
+  }
+
+  const TABS=[["dashboard","🏄 Dashboard"],["booking","＋ New Booking"],["manage","Manage Booking"],["invoices","Invoices"],["planner","Daily Planner"],["payments","Payments"],["reports","Reports"],["admin","⚙ Admin"]];
+  const curB=bookings.find(b=>b.id===selBid)||bookings[0];
+
+  return <div style={{minHeight:"100vh",paddingBottom:60}}>
+    <div style={{background:"var(--ocean)",padding:"20px 24px 0",boxShadow:"0 4px 20px rgba(10,126,164,.3)"}}>
+      <div style={{maxWidth:1300,margin:"0 auto"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:12,marginBottom:20}}>
+          <div>
+            <div style={{fontFamily:"Syne,sans-serif",fontSize:26,fontWeight:800,color:"white",letterSpacing:"-.5px"}}>🪁 Constantly Kiting Manager</div>
+            <div style={{color:"rgba(255,255,255,.75)",fontSize:13,marginTop:2}}>Langebaan, South Africa · Season 2025/2026</div>
+          </div>
+          <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+            <div style={{background:"rgba(255,255,255,.15)",borderRadius:12,padding:"8px 16px",color:"white"}}>
+              <div style={{fontSize:11,opacity:.8}}>Total Turnover</div>
+              <div style={{fontSize:18,fontWeight:800,fontFamily:"Syne,sans-serif"}}>{r(dash.tt)}</div>
+            </div>
+            <div style={{background:"rgba(255,255,255,.15)",borderRadius:12,padding:"8px 16px",color:"white"}}>
+              <div style={{fontSize:11,opacity:.8}}>Client Outstanding</div>
+              <div style={{fontSize:18,fontWeight:800,fontFamily:"Syne,sans-serif",color:dash.outstanding>0?"#fde68a":"white"}}>{r(dash.outstanding)}</div>
+            </div>
+          </div>
+        </div>
+        <div className="scroll-nav">
+          {TABS.map(([id,lbl])=><button key={id} onClick={()=>setTab(id)} className={`tab ${tab===id?"on":""}`}
+            style={tab===id?{}:{color:"rgba(255,255,255,.85)",background:"rgba(255,255,255,.1)",borderColor:"rgba(255,255,255,.2)"}}>{lbl}</button>)}
+        </div>
+      </div>
+    </div>
+
+    <div style={{maxWidth:1300,margin:"0 auto",padding:"24px 16px"}}>
+
+      {tab==="dashboard"&&<div className="fi" style={{display:"flex",flexDirection:"column",gap:24}}>
+        <div className="grid4">
+          {[["Total Clients","var(--ocean)",dash.clients,`${bookings.filter(b=>b.status==="Completed").length} completed`],
+            ["Bookings","var(--warn)",dash.bookings,`${bookings.filter(b=>b.status==="Deposit paid").length} deposit paid`],
+            ["Hours on Water","var(--wind)",dash.completedHours,"teaching hours logged"],
+            ["Client Balance Due","var(--danger)",r(dash.outstanding),`Staff owed: ${r(dash.staffOwed)}`]
+          ].map(([lbl,col,val,sub])=><div key={lbl} className="card" style={{borderLeft:`4px solid ${col}`,padding:"18px 20px"}}>
+            <div style={{fontSize:11,fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:".04em"}}>{lbl}</div>
+            <div style={{fontSize:34,fontWeight:800,fontFamily:"Syne,sans-serif",color:col,margin:"4px 0"}}>{val}</div>
+            <div style={{fontSize:12,color:"var(--muted)"}}>{sub}</div>
+          </div>)}
+        </div>
+
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:20}}>
+          <div className="card">
+            <SectionTitle>Today — {pd}</SectionTitle>
+            {SLOTS.map(slot=>{
+              const sb=bookings.filter(b=>b.firstLessonDate===pd&&b.slot===slot);
+              return <div key={slot} style={{marginBottom:14}}>
+                <div style={{fontSize:11,fontWeight:700,color:"var(--muted)",textTransform:"uppercase",letterSpacing:".04em",marginBottom:6}}>{slot}</div>
+                {sb.length===0?<div style={{fontSize:13,color:"#d1d5db",fontStyle:"italic"}}>No lessons</div>:sb.map(b=><div key={b.id} style={{background:"var(--ocean-l)",borderRadius:12,padding:"10px 14px",marginBottom:6,border:"1px solid #bae6fd"}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                    <div>
+                      <div style={{fontWeight:600,fontSize:14}}>{cNames(b)}</div>
+                      <div style={{fontSize:12,color:"var(--muted)",marginTop:2}}>{b.lessonType} · <span className="chip">{b.instructor}</span></div>
+                    </div>
+                    <StatusBadge s={b.status}/>
+                  </div>
+                </div>)}
+              </div>;
+            })}
+          </div>
+          <div className="card">
+            <SectionTitle>Outstanding Balances</SectionTitle>
+            {bookings.filter(b=>bal(b)>0).length===0
+              ?<div style={{color:"var(--wind)",fontSize:14,fontWeight:600}}>✓ All balances cleared</div>
+              :bookings.filter(b=>bal(b)>0).map(b=><div key={b.id} style={{background:"#fff7ed",borderRadius:12,padding:"12px 14px",marginBottom:8,border:"1px solid #fed7aa",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                <div>
+                  <div style={{fontWeight:600,fontSize:13}}>{cNames(b)}</div>
+                  <div style={{fontSize:11,color:"var(--muted)",marginTop:2}}>{b.reference} · {b.lessonType}</div>
+                </div>
+                <div style={{fontWeight:800,color:"var(--danger)",fontFamily:"Syne,sans-serif",fontSize:16}}>{r(bal(b))}</div>
+              </div>)}
+          </div>
+        </div>
+
+        <div className="card">
+          <SectionTitle>Instructor Overview</SectionTitle>
+          <div className="grid3">
+            {instructors.map(inst=>{
+              const ibs=bookings.filter(b=>b.instructor===inst.name);
+              const owed=ibs.filter(b=>!b.instructorPaid).reduce((s,b)=>s+Number(b.completedHours||0)*Number(inst.hourlyRate||0),0);
+              const todA=getA(inst.name,pd);
+              const ac=todA==="Available"?"#22c55e":todA==="Day off"?"#94a3b8":"var(--danger)";
+              return <div key={inst.name} style={{background:"#f8fafc",borderRadius:16,padding:16,border:"1.5px solid #e8edf3"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}>
+                  <div>
+                    <div style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:18,color:"var(--ink)"}}>{inst.name}</div>
+                    <div style={{fontSize:12,color:"var(--muted)",marginTop:2}}>{inst.qualification}</div>
+                  </div>
+                  <div style={{background:ac+"22",color:ac,borderRadius:8,padding:"3px 10px",fontSize:11,fontWeight:700}}>{todA}</div>
+                </div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
+                  <div style={{background:"white",borderRadius:10,padding:"8px 12px",border:"1px solid #e2e8f0"}}>
+                    <div style={{fontSize:10,color:"var(--muted)",textTransform:"uppercase",fontWeight:700}}>Bookings</div>
+                    <div style={{fontSize:20,fontWeight:800,fontFamily:"Syne,sans-serif",color:"var(--ocean)"}}>{ibs.length}</div>
+                  </div>
+                  <div style={{background:"white",borderRadius:10,padding:"8px 12px",border:"1px solid #e2e8f0"}}>
+                    <div style={{fontSize:10,color:"var(--muted)",textTransform:"uppercase",fontWeight:700}}>Hrs Taught</div>
+                    <div style={{fontSize:20,fontWeight:800,fontFamily:"Syne,sans-serif",color:"var(--ocean)"}}>{ibs.reduce((s,b)=>s+Number(b.completedHours||0),0)}</div>
+                  </div>
+                </div>
+                {owed>0&&<div style={{background:"#fff7ed",borderRadius:10,padding:"8px 12px",fontSize:13,fontWeight:600,color:"#9a3412",border:"1px solid #fed7aa"}}>💰 Owed: {r(owed)}</div>}
+              </div>;
+            })}
+          </div>
+        </div>
+
+        <div className="card">
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16,flexWrap:"wrap",gap:10}}>
+            <SectionTitle>Operations Calendar</SectionTitle>
+            <div style={{display:"flex",gap:8,alignItems:"center"}}>
+              <span style={{fontSize:12,color:"var(--muted)"}}>🔴 Unavail &nbsp;🟡 Booking</span>
+              <button className="btn-g" style={{padding:"6px 14px"}} onClick={()=>setOff(off-1)}>←</button>
+              <button className="btn-g" style={{padding:"6px 14px"}} onClick={()=>setOff(off+1)}>→</button>
+            </div>
+          </div>
+          <div className="grid3">{get3Months(pd,off).map(m=><CalMonth key={m.toISOString()} monthDate={m}/>)}</div>
+        </div>
+
+        <div className="grid3">
+          {[["Clients by Country",ctryBk],["Popular Courses",crseBk],["Booking Source",srcBk]].map(([t,rows])=><div key={t} className="card">
+            <SectionTitle>{t}</SectionTitle>
+            {rows.map(rw=><div key={rw.label} style={{marginBottom:10}}>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:4}}><span>{rw.label}</span><span style={{color:"var(--muted)"}}>{rw.count} · {rw.percent}%</span></div>
+              <ProgressBar value={rw.count} max={Math.max(...rows.map(x=>x.count))}/>
+            </div>)}
+          </div>)}
+        </div>
+      </div>}
+
+      {tab==="booking"&&<div className="fi" style={{display:"grid",gridTemplateColumns:"2fr 1fr",gap:20,alignItems:"start"}}>
+        <div className="card">
+          <SectionTitle>Create New Booking</SectionTitle>
+          <button className="btn-g" style={{marginBottom:16}} onClick={()=>setWalkIn(!walkIn)}>{walkIn?"▲ Hide walk-in form":"▼ Add new client first"}</button>
+          {walkIn&&<div style={{background:"#f8fafc",borderRadius:16,padding:16,marginBottom:20,border:"1.5px solid #e8edf3"}}>
+            <div style={{fontFamily:"Syne,sans-serif",fontWeight:700,marginBottom:12}}>New Client</div>
+            <div className="grid2">
+              <Inp label="First name *" value={cForm.firstName} onChange={v=>setCForm({...cForm,firstName:v})}/>
+              <Inp label="Last name *" value={cForm.lastName} onChange={v=>setCForm({...cForm,lastName:v})}/>
+              <Inp label="Phone" value={cForm.phone} onChange={v=>setCForm({...cForm,phone:v})}/>
+              <Inp label="Email" value={cForm.email} onChange={v=>setCForm({...cForm,email:v})}/>
+              <Inp label="Country" value={cForm.country} onChange={v=>setCForm({...cForm,country:v})}/>
+              <Sel label="Experience" value={cForm.experience} onChange={v=>setCForm({...cForm,experience:v})} options={["Complete beginner","Tried once before","Can body drag","Can water start","Riding both directions","Refresher"]}/>
+              <Inp label="Emergency contact" value={cForm.emergencyContact||""} onChange={v=>setCForm({...cForm,emergencyContact:v})} placeholder="Name & phone"/>
+              <div style={{display:"flex",flexDirection:"column",gap:8,paddingTop:18}}>
+                <Chk label="Privacy consent ✓" checked={cForm.privacyConsent} onChange={v=>setCForm({...cForm,privacyConsent:v})}/>
+                <Chk label="Waiver signed ✓" checked={cForm.waiverSigned||false} onChange={v=>setCForm({...cForm,waiverSigned:v})}/>
+              </div>
+            </div>
+            <button className="btn-o" style={{marginTop:12}} onClick={saveClient}>Save client</button>
+          </div>}
+          {bForm.bookingType==="Group"&&bForm.clientIds.length!==2&&<div className="alert" style={{marginBottom:16}}>⚠️ Group bookings require exactly 2 clients.</div>}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+            <ClientSearch clients={cResults} allClients={clients} search={cs} setSearch={setCs} selected={bForm.clientIds} onChange={ids=>setBForm({...bForm,clientIds:ids})}/>
+            <Sel label="Lesson type" value={bForm.lessonType} onChange={v=>setBForm({...bForm,lessonType:v})} options={lessonStructs.filter(l=>l.active).map(l=>l.name)}/>
+            <Sel label="Private / Group" value={bForm.bookingType} onChange={v=>setBForm({...bForm,bookingType:v})} options={["Private","Group"]}/>
+            <Inp label="First lesson date" type="date" value={bForm.firstLessonDate} onChange={v=>setBForm({...bForm,firstLessonDate:v})}/>
+            <Sel label="Slot" value={bForm.slot} onChange={v=>setBForm({...bForm,slot:v})} options={SLOTS}/>
+            <Inp label="Start time" type="time" value={bForm.startTime} onChange={v=>setBForm({...bForm,startTime:v})}/>
+            <Sel label="Instructor" value={bForm.instructor} onChange={v=>setBForm({...bForm,instructor:v})} options={["To be confirmed",...instructors.filter(i=>i.active).map(i=>i.name)]}/>
+            <Sel label="Location" value={bForm.location} onChange={v=>setBForm({...bForm,location:v})} options={["Main Beach Langebaan","Shark Bay","Langebaan Lagoon","Other","To be confirmed"]}/>
+            <Sel label="Status" value={bForm.status} onChange={v=>setBForm({...bForm,status:v})} options={["Confirmed","Deposit paid","Completed","Cancelled","Rescheduled","No-show"]}/>
+            <Sel label="Booking source" value={bForm.bookingSource} onChange={v=>setBForm({...bForm,bookingSource:v})} options={["Website","Walk-in","WhatsApp","Email","Referral","Returning Client","Other"]}/>
+            <Inp label="Deposit paid (R)" type="number" value={bForm.depositPaid} onChange={v=>setBForm({...bForm,depositPaid:v})}/>
+            <Sel label="Payment method" value={bForm.paymentMethod} onChange={v=>setBForm({...bForm,paymentMethod:v})} options={["EFT","Card","Cash","Voucher"]}/>
+            {bForm.paymentMethod==="Voucher"&&<Sel label="Voucher code" value={bForm.voucherCode} onChange={v=>setBForm({...bForm,voucherCode:v})} options={["",...vouchers.filter(v=>!v.redeemed).map(v=>v.code)]}/>}
+          </div>
+          <button className="btn-o" style={{marginTop:20,width:"100%",padding:14}} onClick={saveBooking}>💾 Save Booking</button>
+        </div>
+        <div className="card">
+          <SectionTitle>Booking Summary</SectionTitle>
+          <SumLine label="Season" value={getSeason(bForm.firstLessonDate)||"—"}/>
+          <SumLine label="Price" value={r(bkPrice)}/>
+          <SumLine label="Deposit required (50%)" value={r(bkDepReq)}/>
+          <SumLine label="Deposit entered" value={r(Number(bForm.depositPaid||0))}/>
+          <SumLine label="Balance due" value={r(bkBal)} danger={bkBal>0}/>
+          {bForm.firstLessonDate&&avail.filter(a=>a.date===bForm.firstLessonDate&&a.status!=="Available").length>0&&
+            <div className="alert" style={{marginTop:12}}>⚠️ Staff unavailable on {bForm.firstLessonDate}: {avail.filter(a=>a.date===bForm.firstLessonDate&&a.status!=="Available").map(a=>`${a.instructor} (${a.status})`).join(", ")}</div>}
+        </div>
+      </div>}
+
+      {tab==="manage"&&<div className="fi" style={{display:"grid",gridTemplateColumns:"280px 1fr",gap:20,alignItems:"start"}}>
+        <div className="card" style={{padding:16}}>
+          <SectionTitle>Select Booking</SectionTitle>
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            {bookings.map(b=><button key={b.id} onClick={()=>setSelBid(b.id)} className={`brow ${selBid===b.id?"on":""}`}>
+              <div style={{fontWeight:700,fontSize:14}}>{b.reference}</div>
+              <div style={{fontSize:12,color:selBid===b.id?"var(--ocean-d)":"var(--muted)",marginTop:2}}>{cNames(b)}</div>
+              <div style={{marginTop:6,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                <StatusBadge s={b.status}/>
+                {bal(b)>0&&<span style={{fontSize:11,color:"var(--danger)",fontWeight:700}}>{r(bal(b))}</span>}
+              </div>
+            </button>)}
+          </div>
+        </div>
+        {curB&&<ManagePanel b={curB} cname={cNames(curB)} lt={lTotal(curB)} pt={pTotal(curB)} structs={lessonStructs} addLI={addLI} remLI={remLI} addPay={addPay} updB={updB} printInv={printInv}/>}
+      </div>}
+
+      {tab==="invoices"&&<div className="fi" style={{display:"grid",gridTemplateColumns:"280px 1fr",gap:20,alignItems:"start"}}>
+        <div className="card" style={{padding:16}}>
+          <SectionTitle>Select Booking</SectionTitle>
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            {bookings.map(b=><button key={b.id} onClick={()=>setSelBid(b.id)} className={`brow ${selBid===b.id?"on":""}`}>
+              <div style={{fontWeight:700,fontSize:14}}>{b.reference}</div>
+              <div style={{fontSize:12,color:selBid===b.id?"var(--ocean-d)":"var(--muted)",marginTop:2}}>{cNames(b)}</div>
+              <div style={{marginTop:6,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                <StatusBadge s={b.status}/>
+                {bal(b)>0&&<span style={{fontSize:11,color:"var(--danger)",fontWeight:700}}>{r(bal(b))}</span>}
+              </div>
+            </button>)}
+          </div>
+        </div>
+        {curB&&<div className="card">
+          <SectionTitle>Invoice — {curB.reference}</SectionTitle>
+          <div style={{background:"white",borderRadius:16,border:"1.5px solid #e8edf3",padding:32}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",borderBottom:"3px solid var(--ocean)",paddingBottom:20,marginBottom:20}}>
+              <div>
+                <div style={{fontFamily:"Syne,sans-serif",fontSize:26,fontWeight:900,color:"var(--ocean)"}}>🪁 Constantly Kiting</div>
+                <div style={{fontSize:12,color:"var(--muted)",marginTop:4}}>Professional Kitesurfing Instruction</div>
+                <div style={{fontSize:12,color:"var(--muted)",marginTop:6}}>1 St Croix Close · 7357 Langebaan · South Africa<br/>+27 (0) 73 071 3878 · info@constantlykiting.com</div>
+              </div>
+              <div style={{textAlign:"right"}}>
+                <div style={{fontSize:12,fontWeight:700,color:"var(--ocean)",textTransform:"uppercase",letterSpacing:".08em"}}>Invoice</div>
+                <div style={{fontFamily:"Syne,sans-serif",fontSize:24,fontWeight:900,color:"var(--ink)"}}>{curB.reference}</div>
+                <div style={{fontSize:12,color:"var(--muted)",marginTop:4}}>{new Date().toLocaleDateString("en-ZA")}</div>
+              </div>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:20,fontSize:14}}>
+              <div><strong>Client:</strong> {cNames(curB)}</div>
+              <div><strong>Lesson Date:</strong> {curB.firstLessonDate}</div>
+              <div><strong>Instructor:</strong> {curB.instructor}</div>
+              <div><strong>Location:</strong> {curB.location}</div>
+            </div>
+            <table style={{width:"100%",borderCollapse:"collapse",marginBottom:20}}>
+              <thead style={{background:"#f0f9ff"}}>
+                <tr>{["Description","Qty","Unit Price","Total"].map(h=><th key={h} style={{padding:"10px 12px",textAlign:h==="Description"?"left":"right",fontSize:11,fontWeight:700,color:"var(--ocean-d)",textTransform:"uppercase",letterSpacing:".04em",borderBottom:"2px solid var(--ocean)"}}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {(curB.lineItems||[]).map(i=><tr key={i.id} style={{borderBottom:"1px solid #f1f5f9"}}>
+                  <td style={{padding:"10px 12px",fontSize:14}}>{i.description}</td>
+                  <td style={{padding:"10px 12px",textAlign:"right",fontSize:14}}>{i.quantity}</td>
+                  <td style={{padding:"10px 12px",textAlign:"right",fontSize:14}}>{r(i.unitPrice)}</td>
+                  <td style={{padding:"10px 12px",textAlign:"right",fontSize:14,fontWeight:700}}>{r(Number(i.quantity)*Number(i.unitPrice))}</td>
+                </tr>)}
+              </tbody>
+            </table>
+            <div style={{marginLeft:"auto",width:260}}>
+              <SumLine label="Total" value={r(lTotal(curB))}/>
+              <SumLine label="Paid" value={r(pTotal(curB))}/>
+              <div style={{display:"flex",justifyContent:"space-between",padding:"12px 0",fontSize:18,fontWeight:800,fontFamily:"Syne,sans-serif",color:bal(curB)>0?"var(--danger)":"var(--wind)"}}><span>Balance Due</span><span>{r(bal(curB))}</span></div>
+            </div>
+          </div>
+          <button className="btn-o" style={{marginTop:16}} onClick={()=>printInv(curB)}>🖨️ Print / Save Invoice</button>
+        </div>}
+      </div>}
+
+      {tab==="planner"&&<div className="fi" style={{display:"flex",flexDirection:"column",gap:20}}>
+        <div className="card">
+          <div style={{display:"flex",gap:16,alignItems:"flex-end",flexWrap:"wrap",marginBottom:16}}>
+            <div style={{maxWidth:220}}><Inp label="Planner date" type="date" value={pd} onChange={setPd}/></div>
+            <button className="btn-g" onClick={()=>setOff(off-1)}>← Prev</button>
+            <button className="btn-g" onClick={()=>setOff(off+1)}>Next →</button>
+          </div>
+          <div className="grid3">{get3Months(pd,off).map(m=><CalMonth key={m.toISOString()} monthDate={m}/>)}</div>
+        </div>
+        <div className="card">
+          <SectionTitle>Staff Availability — {pd}</SectionTitle>
+          <div className="grid3">
+            {instructors.map(inst=>{
+              const curr=getA(inst.name,pd);
+              const col=curr==="Available"?"var(--wind)":curr==="Sick"?"var(--danger)":curr==="Leave"?"#8b5cf6":"var(--muted)";
+              return <div key={inst.name} style={{background:"#f8fafc",borderRadius:14,padding:16,border:"1.5px solid #e8edf3"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
+                  <div style={{fontWeight:700,fontSize:16,fontFamily:"Syne,sans-serif"}}>{inst.name}</div>
+                  <div style={{background:col+"22",color:col,borderRadius:8,padding:"3px 10px",fontSize:12,fontWeight:700}}>{curr}</div>
+                </div>
+                <Sel label="" value={curr} onChange={v=>setAS(inst.name,pd,v)} options={AVAIL}/>
+              </div>;
+            })}
+          </div>
+        </div>
+        <div className="card">
+          <SectionTitle>Lessons on {pd}</SectionTitle>
+          {bookings.filter(b=>b.firstLessonDate===pd).length===0
+            ?<div style={{color:"var(--muted)",fontStyle:"italic",fontSize:14}}>No lessons scheduled.</div>
+            :<div style={{overflowX:"auto"}}>
+              <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+                <thead><tr style={{background:"#f8fafc"}}>{["Slot","Client","Lesson","Instructor","Booked hrs","Completed hrs","Status","Instructor paid"].map(h=><th key={h} style={{padding:"10px 12px",textAlign:"left",fontWeight:700,fontSize:11,color:"var(--muted)",textTransform:"uppercase",letterSpacing:".03em",borderBottom:"2px solid #e8edf3"}}>{h}</th>)}</tr></thead>
+                <tbody>{bookings.filter(b=>b.firstLessonDate===pd).map(b=><tr key={b.id} style={{borderBottom:"1px solid #f1f5f9"}}>
+                  <td style={{padding:"10px 12px",fontWeight:600}}>{b.slot}</td>
+                  <td style={{padding:"10px 12px"}}>{cNames(b)}</td>
+                  <td style={{padding:"10px 12px"}}>{b.lessonType}</td>
+                  <td style={{padding:"10px 12px"}}><span className="chip">{b.instructor}</span></td>
+                  <td style={{padding:"10px 12px"}}>{b.bookedHours}</td>
+                  <td style={{padding:"10px 12px"}}><input type="number" min="0" step="0.5" value={b.completedHours||0} onChange={e=>updB(b.id,"completedHours",Number(e.target.value))} className="inp" style={{width:80,padding:"6px 10px"}}/></td>
+                  <td style={{padding:"10px 12px"}}><StatusBadge s={b.status}/></td>
+                  <td style={{padding:"10px 12px"}}>{b.instructorPaid?<span style={{color:"var(--wind)",fontWeight:700}}>✓ Paid</span>:<span style={{color:"var(--warn)",fontWeight:600}}>Pending</span>}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
+        </div>
+      </div>}
+
+      {tab==="payments"&&<div className="fi" style={{display:"flex",flexDirection:"column",gap:20}}>
+        <div className="grid4">
+          <Mini label="Total outstanding" value={r(dash.outstanding)} accent/>
+          <Mini label="Staff owed" value={r(dash.staffOwed)}/>
+          <Mini label="Vouchers outstanding" value={r(vStats.outstanding)}/>
+          <Mini label="Vouchers redeemed" value={r(vStats.redeemed)}/>
+        </div>
+        <div className="card">
+          <SectionTitle>Client Payment Status</SectionTitle>
+          {bookings.map(b=>{const bl=bal(b),pd2=pTotal(b),tot=lTotal(b);return <div key={b.id} style={{background:"#f8fafc",borderRadius:14,padding:16,border:"1.5px solid #e8edf3",marginBottom:10,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10}}>
+            <div>
+              <div style={{fontWeight:700,fontSize:14}}>{cNames(b)} <span style={{color:"var(--muted)",fontWeight:400,fontSize:12}}>· {b.reference}</span></div>
+              <div style={{fontSize:12,color:"var(--muted)",marginTop:2}}>{b.lessonType} · {b.firstLessonDate}</div>
+              <div style={{marginTop:6,display:"flex",gap:6,alignItems:"center"}}><StatusBadge s={b.status}/><span className="chip">{b.instructor}</span></div>
+            </div>
+            <div style={{textAlign:"right"}}>
+              <div style={{fontSize:12,color:"var(--muted)"}}>Total: {r(tot)} · Paid: <span style={{color:"var(--wind)",fontWeight:700}}>{r(pd2)}</span></div>
+              <div style={{fontFamily:"Syne,sans-serif",fontWeight:900,fontSize:20,color:bl>0?"var(--danger)":"var(--wind)",marginTop:2}}>{bl>0?`Bal: ${r(bl)}`:"✓ Paid in full"}</div>
+            </div>
+          </div>;})}
+        </div>
+        <div className="card">
+          <SectionTitle>Gift Vouchers</SectionTitle>
+          <div className="grid2" style={{marginBottom:16}}>
+            <Inp label="Voucher code" value={vForm.code} onChange={v=>setVForm({...vForm,code:v})}/>
+            <Inp label="Buyer name" value={vForm.buyerName} onChange={v=>setVForm({...vForm,buyerName:v})}/>
+            <Inp label="Value (R)" type="number" value={vForm.value} onChange={v=>setVForm({...vForm,value:v})}/>
+            <Inp label="Sale date" type="date" value={vForm.soldDate} onChange={v=>setVForm({...vForm,soldDate:v})}/>
+          </div>
+          <button className="btn-o" onClick={addVoucher}>Add voucher</button>
+          <div style={{marginTop:16,display:"flex",flexDirection:"column",gap:8}}>
+            {vouchers.map(v=><div key={v.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"12px 14px",background:"#f8fafc",borderRadius:12,border:"1.5px solid #e8edf3"}}>
+              <div><div style={{fontWeight:700,fontSize:14}}>{v.code} — {v.buyerName}</div><div style={{fontSize:12,color:"var(--muted)",marginTop:2}}>Sold {v.soldDate} · {r(v.value)}</div></div>
+              {v.redeemed?<span style={{background:"#dcfce7",color:"#166534",borderRadius:8,padding:"4px 12px",fontSize:12,fontWeight:700}}>✓ Redeemed</span>:<span style={{background:"#fef9c3",color:"#854d0e",borderRadius:8,padding:"4px 12px",fontSize:12,fontWeight:700}}>Unused</span>}
+            </div>)}
+          </div>
+        </div>
+      </div>}
+
+      {tab==="reports"&&(!repOk?<div className="card fi" style={{maxWidth:480}}>
+        <SectionTitle>Reports — Password Required</SectionTitle>
+        <Inp label="Password" type="password" value={rp} onChange={setRp}/>
+        <button className="btn-o" style={{marginTop:12}} onClick={()=>rp===PWD?setRepOk(true):alert("Incorrect password")}>Unlock</button>
+      </div>:<div className="fi" style={{display:"flex",flexDirection:"column",gap:20}}>
+        <div className="grid4">
+          <Mini label="Total turnover" value={r(dash.tt)} accent/>
+          <Mini label="Bookings turnover" value={r(bookings.reduce((s,b)=>s+bTurn(b),0))}/>
+          <Mini label="Voucher sales" value={r(vStats.sold)}/>
+          <Mini label="Staff owed" value={r(dash.staffOwed)}/>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:20}}>
+          <div className="card">
+            <SectionTitle>Monthly Turnover</SectionTitle>
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+              <thead><tr>{["Month","Bookings","Vouchers","Total"].map(h=><th key={h} style={{padding:"8px 0",textAlign:"left",fontSize:11,color:"var(--muted)",textTransform:"uppercase",fontWeight:700,borderBottom:"2px solid #e8edf3"}}>{h}</th>)}</tr></thead>
+              <tbody>{monthlyT.map(rw=><tr key={rw.month} style={{borderBottom:"1px solid #f1f5f9"}}>
+                <td style={{padding:"8px 0",fontWeight:600}}>{rw.month}</td>
+                <td style={{padding:"8px 0"}}>{r(rw.bk)}</td>
+                <td style={{padding:"8px 0"}}>{r(rw.vc)}</td>
+                <td style={{padding:"8px 0",fontWeight:700,color:"var(--ocean)"}}>{r(rw.total)}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <div className="card">
+            <SectionTitle>Instructor Revenue</SectionTitle>
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+              <thead><tr>{["Instructor","Bookings","Hrs","Revenue","Owed"].map(h=><th key={h} style={{padding:"8px 0",textAlign:"left",fontSize:11,color:"var(--muted)",textTransform:"uppercase",fontWeight:700,borderBottom:"2px solid #e8edf3"}}>{h}</th>)}</tr></thead>
+              <tbody>{instRows.map(rw=><tr key={rw.instructor} style={{borderBottom:"1px solid #f1f5f9"}}>
+                <td style={{padding:"8px 0",fontWeight:700}}>{rw.instructor}</td>
+                <td style={{padding:"8px 0"}}>{rw.bookings}</td>
+                <td style={{padding:"8px 0"}}>{rw.hours}</td>
+                <td style={{padding:"8px 0",color:"var(--ocean)",fontWeight:600}}>{r(rw.revenue)}</td>
+                <td style={{padding:"8px 0",color:rw.owed>0?"var(--danger)":"var(--wind)",fontWeight:700}}>{r(rw.owed)}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </div>
+        <div className="grid3">
+          {[["By Country",ctryBk],["By Course",crseBk],["By Source",srcBk]].map(([t,rows])=><div key={t} className="card">
+            <SectionTitle>{t}</SectionTitle>
+            {rows.map(rw=><div key={rw.label} style={{marginBottom:10}}>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:4}}><span>{rw.label}</span><span style={{color:"var(--muted)"}}>{rw.count} · {rw.percent}%</span></div>
+              <ProgressBar value={rw.count} max={Math.max(...rows.map(x=>x.count))}/>
+            </div>)}
+          </div>)}
+        </div>
+      </div>)}
+
+      {tab==="admin"&&(!adminOk?<div className="card fi" style={{maxWidth:480}}>
+        <SectionTitle>Admin — Password Required</SectionTitle>
+        <Inp label="Password" type="password" value={ap} onChange={setAp}/>
+        <button className="btn-o" style={{marginTop:12}} onClick={()=>ap===PWD?setAdminOk(true):alert("Incorrect password")}>Unlock</button>
+      </div>:<div className="fi" style={{display:"flex",flexDirection:"column",gap:20}}>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:20}}>
+          <div className="card">
+            <SectionTitle>Instructor Management</SectionTitle>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
+              {instructors.map(i=><button key={i.name} onClick={()=>setSelInst(i.name)} className={selInst===i.name?"btn-o":"btn-g"}>{i.name}</button>)}
+            </div>
+            <div className="grid2" style={{marginBottom:16}}>
+              <Inp label="Name" value={selInstObj.name} onChange={v=>{setInstructors(instructors.map(i=>i.name===selInstObj.name?{...i,name:v}:i));setSelInst(v)}}/>
+              <Inp label="Hourly rate (R)" type="number" value={selInstObj.hourlyRate} onChange={v=>setInstructors(instructors.map(i=>i.name===selInstObj.name?{...i,hourlyRate:Number(v||0)}:i))}/>
+              <Inp label="Phone" value={selInstObj.phone||""} onChange={v=>setInstructors(instructors.map(i=>i.name===selInstObj.name?{...i,phone:v}:i))}/>
+              <Inp label="Email" value={selInstObj.email||""} onChange={v=>setInstructors(instructors.map(i=>i.name===selInstObj.name?{...i,email:v}:i))}/>
+              <Inp label="Qualification" value={selInstObj.qualification||""} onChange={v=>setInstructors(instructors.map(i=>i.name===selInstObj.name?{...i,qualification:v}:i))}/>
+            </div>
+            <div style={{background:"var(--ocean-l)",borderRadius:14,padding:14,border:"1px solid #bae6fd",marginBottom:14}}>
+              <div style={{fontSize:11,fontWeight:700,color:"var(--ocean-d)",textTransform:"uppercase",marginBottom:8}}>Pay Summary — {selInst}</div>
+              <div className="grid3">
+                <Mini label="Hrs taught" value={instBks.reduce((s,b)=>s+Number(b.completedHours||0),0)}/>
+                <Mini label="Total earned" value={r(instBks.reduce((s,b)=>s+Number(b.completedHours||0)*Number(selInstObj.hourlyRate||0),0))}/>
+                <Mini label="Owed now" value={r(unpaidBks.reduce((s,b)=>s+Number(b.completedHours||0)*Number(selInstObj.hourlyRate||0),0))} accent/>
+              </div>
+              <button className="btn-o" style={{marginTop:12}} onClick={markPaid}>✓ Mark all unpaid as paid</button>
+            </div>
+            <div style={{fontWeight:700,marginBottom:8,fontFamily:"Syne,sans-serif"}}>Add instructor</div>
+            <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+              <input value={newInst} onChange={e=>setNewInst(e.target.value)} placeholder="Name" className="inp" style={{flex:1,minWidth:120}}/>
+              <input type="number" value={newInstRate} onChange={e=>setNewInstRate(e.target.value)} placeholder="R/hr" className="inp" style={{width:90}}/>
+              <button className="btn-o" onClick={addInstFn}>Add</button>
+            </div>
+          </div>
+          <div className="card">
+            <SectionTitle>Lesson Structures & Pricing</SectionTitle>
+            <div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:16}}>
+              {lessonStructs.map(l=><div key={l.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 14px",background:"#f8fafc",borderRadius:12,border:"1.5px solid #e8edf3"}}>
+                <div><div style={{fontWeight:600,fontSize:13}}>{l.name}</div><div style={{fontSize:11,color:"var(--muted)"}}>{l.pricingType}</div></div>
+                <div style={{display:"flex",gap:8,alignItems:"center"}}>
+                  <span style={{fontWeight:800,fontFamily:"Syne,sans-serif",color:"var(--ocean)"}}>{r(l.unitPrice)}</span>
+                  <Chk label="" checked={l.active} onChange={v=>setLessonStructs(lessonStructs.map(x=>x.id===l.id?{...x,active:v}:x))}/>
+                </div>
+              </div>)}
+            </div>
+            <div style={{background:"#f8fafc",borderRadius:14,padding:14,border:"1.5px solid #e8edf3"}}>
+              <div style={{fontWeight:700,marginBottom:10,fontFamily:"Syne,sans-serif"}}>Add structure</div>
+              <div className="grid2">
+                <Inp label="Name" value={newLS.name} onChange={v=>setNewLS({...newLS,name:v})}/>
+                <Inp label="Unit price (R)" type="number" value={newLS.unitPrice} onChange={v=>setNewLS({...newLS,unitPrice:v})}/>
+              </div>
+              <button className="btn-o" style={{marginTop:12}} onClick={addLS}>Add</button>
+            </div>
+          </div>
+        </div>
+        <div className="card">
+          <SectionTitle>Development Roadmap — Stage 2</SectionTitle>
+          <div className="grid2">
+            {[["Waiver / Medical Checklist","Track waiver, medical notes, emergency contact, swimming ability."],
+              ["Duplicate Client Warning","Alert if same phone, email, or booking ref already exists."],
+              ["Weather Cancellation Tracking","Track weather-related cancellations for separate reporting."],
+              ["Client Progress Notes","Instructors log body drag, water start, riding both directions, next lesson."],
+              ["Proper User Roles","Owner, Office, Finance, Instructor with separate access."],
+              ["Full Data Export","Export all records as CSV/JSON for backup."],
+              ["Audit Log","Who changed what and when across all bookings, payments, pay edits."],
+              ["Cancellation Reasons","Client request, weather, illness, no-show, operational."],
+            ].map(([t,d])=><div key={t} style={{background:"#f8fafc",borderRadius:14,padding:14,border:"1.5px solid #e8edf3"}}>
+              <div style={{fontWeight:700,fontSize:14,marginBottom:4}}>{t}</div>
+              <div style={{fontSize:12,color:"var(--muted)"}}>{d}</div>
+              <div style={{marginTop:8,background:"var(--ocean-l)",color:"var(--ocean-d)",borderRadius:8,padding:"3px 10px",fontSize:11,fontWeight:700,display:"inline-block"}}>Stage 2</div>
+            </div>)}
+          </div>
+        </div>
+      </div>)}
+
+    </div>
+  </div>
+}
+
+function ManagePanel({b,cname,lt,pt,structs,addLI,remLI,addPay,updB,printInv}){
+  const [ni,setNi]=useState({description:"Extra hour",quantity:1,unitPrice:900});
+  const [np,setNp]=useState({amount:0,method:"EFT",notes:"Balance payment"});
+  const bl=lt-pt;
+  return <div className="card fi">
+    <SectionTitle>Manage — {b.reference}</SectionTitle>
+    <div style={{background:"var(--ocean-l)",borderRadius:14,padding:14,marginBottom:20,border:"1px solid #bae6fd",display:"flex",gap:16,flexWrap:"wrap",justifyContent:"space-between",alignItems:"center"}}>
+      <div>
+        <div style={{fontWeight:700,fontFamily:"Syne,sans-serif",fontSize:16}}>{cname}</div>
+        <div style={{fontSize:13,color:"var(--muted)",marginTop:2}}>{b.lessonType} · {b.firstLessonDate} · <span className="chip">{b.instructor}</span></div>
+      </div>
+      <div style={{display:"flex",gap:16,flexWrap:"wrap"}}>
+        {[["Total",r(lt),"var(--ink)"],["Paid",r(pt),"var(--wind)"],["Balance",r(bl),bl>0?"var(--danger)":"var(--wind)"]].map(([lbl,val,col])=><div key={lbl} style={{textAlign:"center"}}>
+          <div style={{fontSize:11,color:"var(--muted)",fontWeight:700,textTransform:"uppercase"}}>{lbl}</div>
+          <div style={{fontWeight:800,fontFamily:"Syne,sans-serif",color:col}}>{val}</div>
+        </div>)}
+      </div>
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:12,marginBottom:20}}>
+      <Sel label="Status" value={b.status} onChange={v=>updB(b.id,"status",v)} options={["Confirmed","Deposit paid","Completed","Cancelled","Rescheduled","No-show"]}/>
+      <Sel label="Slot" value={b.slot} onChange={v=>updB(b.id,"slot",v)} options={["Morning","Afternoon","Extra"]}/>
+      <Inp label="Lesson date" type="date" value={b.firstLessonDate} onChange={v=>updB(b.id,"firstLessonDate",v)}/>
+      <Sel label="Source" value={b.bookingSource||"Website"} onChange={v=>updB(b.id,"bookingSource",v)} options={["Website","Walk-in","WhatsApp","Email","Referral","Returning Client","Other"]}/>
+    </div>
+    <div style={{marginBottom:20}}>
+      <div style={{fontWeight:700,fontFamily:"Syne,sans-serif",marginBottom:10}}>Line Items</div>
+      {(b.lineItems||[]).map(i=><div key={i.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 14px",background:"#f8fafc",borderRadius:12,marginBottom:8,border:"1.5px solid #e8edf3"}}>
+        <div><div style={{fontWeight:600,fontSize:14}}>{i.description}</div><div style={{fontSize:12,color:"var(--muted)"}}>{i.quantity} × {r(i.unitPrice)}</div></div>
+        <div style={{display:"flex",gap:10,alignItems:"center"}}><strong>{r(Number(i.quantity)*Number(i.unitPrice))}</strong><button style={{background:"#fee2e2",color:"#991b1b",border:"none",borderRadius:10,padding:"5px 12px",fontSize:12,cursor:"pointer",fontWeight:600}} onClick={()=>remLI(b.id,i.id)}>Remove</button></div>
+      </div>)}
+      <div style={{display:"grid",gridTemplateColumns:"2fr 1fr 1fr auto",gap:10,marginTop:8}}>
+        <Sel label="Add item" value={ni.description} onChange={v=>setNi({...ni,description:v})} options={["Extra day","Extra hour","Custom charge","Discount","Equipment rental"]}/>
+        <Inp label="Qty" type="number" value={ni.quantity} onChange={v=>setNi({...ni,quantity:v})}/>
+        <Inp label="Unit price" type="number" value={ni.unitPrice} onChange={v=>setNi({...ni,unitPrice:v})}/>
+        <button className="btn-o" style={{marginTop:20}} onClick={()=>addLI(b.id,ni.description,ni.quantity,ni.unitPrice)}>Add</button>
+      </div>
+    </div>
+    <div style={{marginBottom:20}}>
+      <div style={{fontWeight:700,fontFamily:"Syne,sans-serif",marginBottom:10}}>Payments</div>
+      {(b.payments||[]).map(p=><div key={p.id} style={{padding:"10px 14px",background:"#f0fdf4",borderRadius:12,marginBottom:8,border:"1px solid #bbf7d0",fontSize:13}}>
+        <span style={{fontWeight:700}}>{p.date} — {r(p.amount)}</span> · <span style={{color:"var(--muted)"}}>{p.method}{p.notes?` · ${p.notes}`:""}</span>
+      </div>)}
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 2fr auto",gap:10,marginTop:8}}>
+        <Inp label="Amount" type="number" value={np.amount} onChange={v=>setNp({...np,amount:v})}/>
+        <Sel label="Method" value={np.method} onChange={v=>setNp({...np,method:v})} options={["EFT","Card","Cash","Voucher","Other"]}/>
+        <Inp label="Notes" value={np.notes} onChange={v=>setNp({...np,notes:v})}/>
+        <button className="btn-o" style={{marginTop:20}} onClick={()=>addPay(b.id,np)}>Add</button>
+      </div>
+    </div>
+    <button className="btn-o" onClick={()=>printInv(b)}>🖨️ Print Invoice</button>
+  </div>
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
